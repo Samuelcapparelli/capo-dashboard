@@ -57,6 +57,16 @@
   </section>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+  <!-- Sperre während einer Veröffentlichung, siehe js/sperre.js -->
+  <section class="sperre" id="sperre" role="alertdialog" aria-modal="true" aria-labelledby="sperre-titel" aria-describedby="sperre-text" tabindex="-1" hidden>
+    <div class="sperre-box">
+      <span class="spinner" aria-hidden="true"></span>
+      <h2 id="sperre-titel"></h2>
+      <p class="muted" id="sperre-text"></p>
+    </div>
+  </section>
+
+  <script type="module" src="js/sperre.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

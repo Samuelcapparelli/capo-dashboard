@@ -347,10 +347,7 @@ setInterval(() => {
 }, 1000);
 store.on(key => { if (key === "mail.read" || key === "mail.filter") renderTabs(); });
 
-// Offline-Cache nur im echten Betrieb (https); lokal stört er beim Entwickeln. Mit ?sw=1 lokal testbar.
-if ("serviceWorker" in navigator && (location.protocol === "https:" || new URLSearchParams(location.search).has("sw"))) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
-}
+// Service Worker, Updates und Sperre: js/sperre.js (läuft unabhängig von dieser Datei)
 
 // Obere Leiste: weicher Rand erst, wenn Inhalt darunter durchläuft
 const edge = () => $("topbar").classList.toggle("stuck", scrollY > 6);
