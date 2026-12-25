@@ -1,11 +1,11 @@
 // Service Worker: App-Gerüst und Logo offline (Cache zuerst), Daten frisch (Netz zuerst, Cache als Rückfall)
-const VERSION = "dash-1f0349f8b6";
+const VERSION = "dash-8cf98bad68";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
-  "js/theme-init.js", "js/main.js", "js/config.js", "js/supa.js", "js/cal.js", "js/util.js", "js/store.js", "js/data.js", "js/bwl.js", "js/todos.js", "js/ui.js", "js/charts.js",
-  "js/views/shared.js", "js/views/heute.js", "js/views/studium.js", "js/views/capo.js", "js/views/kalender.js", "js/views/mails.js",
+  "js/theme-init.js", "js/main.js", "js/config.js", "js/supa.js", "js/cal.js", "js/util.js", "js/store.js", "js/data.js", "js/bwl.js", "js/todos.js", "js/ui.js", "js/motion.js", "js/plan.js", "js/charts.js",
+  "js/views/shared.js", "js/views/heute.js", "js/views/studium.js", "js/views/diplomarbeit.js", "js/views/content.js", "js/views/capo.js", "js/views/kalender.js", "js/views/mails.js",
   "assets/capo-logo.png", "assets/capo-mask@2x.png",
-  "assets/fonts/Switzer-Light.woff2", "assets/fonts/Switzer-Regular.woff2", "assets/fonts/Switzer-Medium.woff2",
+  "assets/fonts/Switzer-Regular.woff2", "assets/fonts/Switzer-Medium.woff2",
   "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/favicon.png",
 ];
 

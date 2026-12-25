@@ -4,6 +4,9 @@ import * as bwl from "./bwl.js";
 import { todayISO, uid, dShort, addISO } from "./util.js";
 
 export const KAT = { studium: "Studium", arbeit: "Arbeit", capo: "CAPO", privat: "Privat" };
+// Anzeigename: Aufgaben der Diplomarbeit tragen ihren eigenen Bereich
+export const label = it => it.kat === "da" ? "Diplomarbeit" : KAT[it.kat] || it.kat;
+const study = t => t.fach === bwl.DA ? { titel: t.titel, kat: "da" } : { titel: `${bwl.kurz(t.fach)}: ${t.titel}`, kat: "studium" };
 export const PRIO = { hoch: "Hoch", mittel: "Mittel", tief: "Tief" };
 const PRIO_ORDER = { hoch: 0, mittel: 1, tief: 2 };
 
@@ -29,12 +32,12 @@ export function remove(id) {
 export function todayItems(today = todayISO()) {
   const own = all().filter(t => (!t.done && (!t.faellig || t.faellig <= addISO(today, 1))) || (t.done && t.doneAm === today))
     .map(t => ({ ref: `todo:${t.id}`, titel: t.titel, kat: t.kat, prio: t.prio, done: t.done, info: t.faellig ? (t.faellig < today ? "überfällig" : t.faellig === today ? "heute" : dShort(t.faellig)) : "", hot: t.faellig && t.faellig < today && !t.done }));
-  let study = [];
-  if (bwl.data()) study = bwl.forToday(today).map(t => {
+  let tasks = [];
+  if (bwl.data()) tasks = bwl.forToday(today).map(t => {
     const d = bwl.dueInfo({ ...t }, today);
-    return { ref: `bwl:${t.id}`, titel: `${bwl.kurz(t.fach)}: ${t.titel}`, kat: "studium", prio: d.tone === "hot" ? "hoch" : "mittel", done: t.st === "done", info: `${bwl.ART_LABEL[t.art]} · ${d.label}`, hot: d.tone === "hot", task: t };
+    return { ref: `bwl:${t.id}`, ...study(t), prio: d.tone === "hot" ? "hoch" : "mittel", done: t.st === "done", info: `${bwl.ART_LABEL[t.art]} · ${d.label}`, hot: d.tone === "hot", task: t };
   });
-  return [...own, ...study].sort((a, b) => a.done - b.done || PRIO_ORDER[a.prio] - PRIO_ORDER[b.prio]);
+  return [...own, ...tasks].sort((a, b) => a.done - b.done || PRIO_ORDER[a.prio] - PRIO_ORDER[b.prio]);
 }
 
 export function resolve(ref) {
@@ -45,7 +48,7 @@ export function resolve(ref) {
   }
   if (kind === "bwl" && bwl.data()) {
     const t = bwl.tasks().find(x => x.id === id);
-    return t ? { ref, titel: `${bwl.kurz(t.fach)}: ${t.titel}`, kat: "studium", done: t.st === "done" } : null;
+    return t ? { ref, ...study(t), done: t.st === "done" } : null;
   }
   return null;
 }
@@ -73,4 +76,6 @@ export function toggleTop(ref) {
   else return false;
   return true;
 }
+// Studiumsaufgabe als Listeneintrag mit Datum (für Vorschläge und «Demnächst»)
+export const fromTask = (t, info) => ({ ref: `bwl:${t.id}`, ...study(t), prio: "mittel", done: t.st === "done", info });
 export const isTop = ref => store.get("top3", { refs: [] }).refs.includes(ref);

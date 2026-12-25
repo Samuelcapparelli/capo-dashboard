@@ -9,6 +9,9 @@ export const data = () => D;
 export const init = d => { D = d; };
 
 export const faecher = () => D.faecher;
+// Die Diplomarbeit hat einen eigenen Bereich: «Studium» zeigt nur die Unterrichtsfächer
+export const DA = "da";
+export const studienfaecher = () => D.faecher.filter(f => f.id !== DA);
 export const F = id => D.faecher.find(f => f.id === id) || { id, name: id === "alle" ? "Allgemein" : id, kurz: id === "alle" ? "Allgemein" : id, reihenfolge: 9 };
 export const kurz = id => (id === "alle" ? "Allgemein" : F(id).kurz);
 
@@ -56,7 +59,10 @@ export async function syncWithServer() {
 export function tasks() {
   return D.aufgaben.map(t => ({ ...t, st: statusOf(t) }));
 }
-const isOpen = t => t.st !== "done" && t.st !== "skip";
+export const isOpen = t => t.st !== "done" && t.st !== "skip";
+// Fristen lassen sich im Kompass wie Aufgaben abhaken (erledigt/<Termin-Id>)
+export const fristDone = f => statusOf({ id: f.id, status: f.erledigt ? "done" : "offen" }) === "done";
+export const openFristen = () => D.fristen.filter(f => !fristDone(f));
 // Vorbereitung nach der Lektion und Prüfungs-Wochenblöcke nach ihrer Woche sind hinfällig (wie im Kompass)
 export const expired = (t, today = todayISO()) => isOpen(t) && ((t.art === "vorbereitung" && t.datum < today) || (t.art === "pruefung" && t.faellig < today));
 // Überfällig werden nur Nachbearbeitungen und eigene Aufgaben; Vorbereitung gilt «noch bis zum Unterricht»
@@ -99,12 +105,12 @@ export function thisWeek(today = todayISO()) {
 
 /* ---------- Termine ---------- */
 const isSchool = t => (t.typ === "unterricht" || t.typ === "pitch" || t.typ === "pruefung") && !t.abwesend;
-export const lessonsOn = date => D.termine.filter(t => t.datum === date && t.typ !== "frist");
+export const lessonsOn = date => D.termine.filter(t => t.datum === date && t.typ !== "frist" && t.fach !== DA);
 export function nextSchoolDay(today = todayISO()) {
   return [...new Set(D.termine.filter(t => t.datum >= today && isSchool(t)).map(t => t.datum))].sort()[0] || null;
 }
 export function schoolDays(from = todayISO(), n = 6) {
-  return [...new Set(D.termine.filter(t => t.datum >= from && t.typ !== "frist").map(t => t.datum))].sort().slice(0, n);
+  return [...new Set(D.termine.filter(t => t.datum >= from && t.typ !== "frist" && t.fach !== DA).map(t => t.datum))].sort().slice(0, n);
 }
 export function nextExam(today = todayISO()) {
   const p = D.pruefungen.filter(x => x.datum >= today).sort((a, b) => a.datum.localeCompare(b.datum));
@@ -115,7 +121,7 @@ export function nextExam(today = todayISO()) {
 // Abgaben und Termine mit Frist: Fristen, Pitch/Leistungsnachweise, eigene Aufträge
 export function deadlines(today = todayISO()) {
   const out = [
-    ...D.fristen.map(f => ({ ...f, art: "Frist" })),
+    ...openFristen().map(f => ({ ...f, art: "Frist" })),
     ...D.leistungsnachweise.map(l => ({ ...l, art: "Leistungsnachweis" })),
     ...tasks().filter(t => t.art === "aufgabe" && isOpen(t)).map(t => ({ id: t.id, fach: t.fach, titel: t.titel, datum: t.faellig, zeitText: "", detail: "", art: "Auftrag", quelle: t.quelle, task: true })),
   ];
@@ -128,7 +134,7 @@ export function assessment(id, today = todayISO()) {
   if (pr) return { art: "Prüfung", titel: `Semesterprüfung ${F(id).kurz}`, datum: pr.datum, tage: diffDays(today, pr.datum), gewicht: 1 };
   const ln = D.leistungsnachweise.find(l => l.fach === id && l.datum >= today);
   if (ln) return { art: "Leistungsnachweis", titel: ln.titel, datum: ln.datum, tage: diffDays(today, ln.datum), gewicht: 0.8 };
-  const fr = D.fristen.find(f => f.fach === id && f.datum >= today);
+  const fr = openFristen().find(f => f.fach === id && f.datum >= today);
   if (fr) return { art: "Frist", titel: fr.titel, datum: fr.datum, tage: diffDays(today, fr.datum), gewicht: 0.9 };
   // ohne festes Datum (z. B. VWL: «Ende 5. Semester»): Semesterende als Annahme
   return { art: "Leistungsnachweis", titel: "Ende Semester (Annahme)", datum: D.semester.ende, tage: diffDays(today, D.semester.ende), gewicht: 0.6, annahme: true };
@@ -212,7 +218,7 @@ export function fachStats(id, today = todayISO()) {
   };
 }
 export function priorities(today = todayISO()) {
-  return D.faecher.map(f => fachStats(f.id, today)).sort((a, b) => b.score - a.score);
+  return studienfaecher().map(f => fachStats(f.id, today)).sort((a, b) => b.score - a.score);
 }
 export function fokusText(st) {
   const parts = [];

@@ -36,10 +36,11 @@ export function eventsFor(ctx, from, to) {
     for (const t of bwl.data().termine) {
       if (t.datum < from || t.datum > to) continue;
       const frist = t.typ === "frist", pruefung = t.typ === "pruefung";
+      if (frist && bwl.fristDone(t)) continue; // im Kompass schon erledigt
       if (!frist && !pruefung && studiumDays.has(t.datum)) continue; // steht schon im iCloud-Kalender «Studium»
       ev.push({
-        id: t.id, cal: "studium", bwl: true, datum: t.datum, von: t.von, bis: t.bis || (t.von ? addMin(t.von, 90) : null), ganztags: !t.von,
-        titel: frist ? t.titel : `${bwl.kurz(t.fach)} · ${t.thema || t.titel}${t.abwesend ? " (abwesend)" : ""}`, zeitText: t.zeitText, frist, pruefung,
+        id: t.id, cal: t.fach === bwl.DA ? "da" : "studium", bwl: true, datum: t.datum, von: t.von, bis: t.bis || (t.von ? addMin(t.von, 90) : null), ganztags: !t.von,
+        titel: frist ? t.titel : `${bwl.kurz(t.fach)} · ${t.typ === "meeting" ? t.titel : t.thema || t.titel}${t.abwesend ? " (abwesend)" : ""}`, zeitText: t.zeitText, frist, pruefung,
       });
     }
   }

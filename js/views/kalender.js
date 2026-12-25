@@ -9,6 +9,13 @@ const FREE_DAY = 2; // Dienstag: frei (80 %), Schule, Lernen, CAPO
 const H0 = 7, H1 = 22, PX = 46; // sichtbare Stunden und Pixel pro Stunde
 let cursor = null, loadingFor = null;
 export const currentDate = () => cursor || todayISO();
+export const hero = () => ({ title: "Kalender", sub: dLong(todayISO()) });
+const step = (d, mode) => {
+  if (d === 0) cursor = todayISO();
+  else if (mode === "monat") { const x = pd(cursor); cursor = iso(new Date(x.getFullYear(), x.getMonth() + d, 1)); }
+  else cursor = addISO(cursor, d * (mode === "woche" ? 7 : 1));
+};
+export const swipe = (dir, ctx) => { step(dir, store.get("ui.calmode", "woche")); ctx.rerender(); };
 
 function range(mode) {
   if (mode === "monat") { const first = iso(new Date(pd(cursor).getFullYear(), pd(cursor).getMonth(), 1)); const s = mondayISO(first); return [s, addISO(s, 41)]; }
@@ -24,7 +31,7 @@ export function render(ctx) {
   // Ausserhalb des geladenen Fensters: im Hintergrund nachladen
   if (cal.isLive(ctx) && !cal.covers(ctx, from, to) && loadingFor !== cursor) { loadingFor = cursor; ctx.loadKal(cursor).finally(() => { loadingFor = null; }); }
   const ev = cal.eventsFor(ctx, from, to);
-  const title = mode === "monat" ? `${MON_LONG[pd(cursor).getMonth()]} ${pd(cursor).getFullYear()}` : mode === "woche" ? `KW ${isoWeek(cursor)} · ${dMid(mondayISO(cursor))} – ${dMid(addISO(mondayISO(cursor), 6))}` : dLong(cursor);
+  const title = mode === "monat" ? `${MON_LONG[pd(cursor).getMonth()]} ${pd(cursor).getFullYear()}` : mode === "woche" ? `KW ${isoWeek(cursor)}, ${dMid(mondayISO(cursor))} bis ${dMid(addISO(mondayISO(cursor), 6))}` : dLong(cursor);
   const body = mode === "monat" ? month(today, ev) : mode === "woche" ? week(today, ev) : day(today, ev);
   const live = cal.isLive(ctx), d = ctx.kal?.data;
   const status = !ctx.sources.kalender.live
@@ -34,26 +41,25 @@ export function render(ctx) {
     : live ? `<span>iCloud · ${d.stale ? "offline, " : ""}Stand ${esc(timeOf(d.at))}</span><button type="button" class="card-link" data-act="kal-map">Kalender zuordnen</button>`
     : "<span>Lädt …</span>";
   const fehler = live ? Object.entries(d.fehler || {}) : [];
-  return `<div class="grid"><section class="card s12">
-    <div class="toolbar" style="margin-bottom:16px">
-      <p class="title">${esc(title)}</p>
+  const period = mode === "monat" ? cursor.slice(0, 7) : mode === "woche" ? mondayISO(cursor) : cursor;
+  return `<div class="grid"><section class="card s12" data-key="kal" data-tint="kalender">
+    <div class="toolbar">
+      <h2 class="title">${esc(title)}</h2>
+      <div class="nav-group"><button type="button" class="icon-btn" data-act="calnav" data-d="-1" aria-label="Zurück">${I.left}</button><button type="button" class="btn small-btn" data-act="calnav" data-d="0">Heute</button><button type="button" class="icon-btn" data-act="calnav" data-d="1" aria-label="Weiter">${I.arrow}</button></div>
       <div class="seg" role="group" aria-label="Ansicht">${[["tag", "Tag"], ["woche", "Woche"], ["monat", "Monat"]].map(([k, l]) => `<button type="button" data-act="calmode" data-m="${k}" aria-pressed="${mode === k}">${l}</button>`).join("")}</div>
-      <button type="button" class="icon-btn" data-act="calnav" data-d="-1" aria-label="Zurück">${I.left}</button>
-      <button type="button" class="btn" data-act="calnav" data-d="0">Heute</button>
-      <button type="button" class="icon-btn" data-act="calnav" data-d="1" aria-label="Weiter">${I.arrow}</button>
-      <button type="button" class="btn primary" data-act="todo-new" data-date="${esc(cursor)}">${I.plus}Aufgabe</button>
+      <button type="button" class="round-btn" data-act="todo-new" data-date="${esc(cursor)}" aria-label="Neue Aufgabe">${I.plus}</button>
     </div>
     <div class="cal-legend" style="margin-bottom:14px;align-items:center">
-      <span><i class="cdot studium"></i>Studium</span><span><i class="cdot arbeit"></i>Arbeit</span><span><i class="cdot capo"></i>CAPO</span><span><i class="cdot privat"></i>Privat</span>
+      <span><i class="cdot studium"></i>Studium</span><span><i class="cdot da"></i>Diplomarbeit</span><span><i class="cdot arbeit"></i>Arbeit</span><span><i class="cdot capo"></i>CAPO</span><span><i class="cdot privat"></i>Privat</span>
       <span style="margin-left:auto;gap:10px">${status}</span>
     </div>
     ${fehler.length ? `<div class="notice" style="margin-bottom:14px"><div>${fehler.map(([k, m]) => `<b>${esc(k)}:</b> ${esc(m)}`).join("<br>")}</div></div>` : ""}
-    ${body}
+    <div data-swipe="kalender" data-swap="${mode}|${period}">${body}</div>
   </section></div>`;
 }
 
-const label = e => e.von ? `${e.von}${e.bis ? `–${e.bis}` : ""}` : e.zeitText || "ganztägig";
-const kind = e => e.frist || e.pruefung ? "frist" : e.cal;
+const label = e => e.von ? `${e.von}${e.bis ? ` bis ${e.bis}` : ""}` : e.zeitText || "ganztägig";
+const kind = e => `${e.cal}${e.frist || e.pruefung ? " frist" : ""}`;
 
 function week(today, ev) {
   const mon = mondayISO(cursor), days = [...Array(7)].map((_, i) => addISO(mon, i));
@@ -61,7 +67,7 @@ function week(today, ev) {
   const hours = [...Array(H1 - H0 + 1)].map((_, i) => H0 + i);
   const head = days.map(d => {
     const free = pd(d).getDay() === FREE_DAY;
-    return `<div class="wh${d === today ? " today" : ""}${free ? " free" : ""}">${WD[pd(d).getDay()]}<b>${pd(d).getDate()}</b>${free ? '<span class="freelabel">Frei · Schule · CAPO</span>' : ""}</div>`;
+    return `<div class="wh${d === today ? " today" : ""}${free ? " free" : ""}">${WD[pd(d).getDay()]}<b>${pd(d).getDate()}</b>${free ? '<span class="freelabel">Frei</span>' : ""}</div>`;
   }).join("");
   const allday = days.map(d => {
     const list = ev.filter(e => e.datum === d && !e.von);
@@ -80,23 +86,23 @@ function week(today, ev) {
       ${d === today && now.h >= H0 && now.h < H1 ? `<span class="nowbar" style="top:${(now.minutes / 60 - H0) * PX}px"></span>` : ""}
     </div>`;
   }).join("");
-  return `<div class="table-wrap"><div class="week" style="min-width:760px">
+  return `<div class="table-wrap"><div class="week" style="min-width:640px">
     <div class="wh"></div>${head}
     <div class="allday"><span class="meta" style="font-size:11px">ganzt.</span></div>${allday}
     <div class="gutter" style="height:${(H1 - H0) * PX}px">${hours.slice(1, -1).map(h => `<span style="top:${(h - H0) * PX}px">${h}:00</span>`).join("")}</div>${cols}
   </div></div>
-  <p class="meta" style="margin-top:12px">Termine vor 7 oder nach 22 Uhr stehen am Rand. Schultermine ohne genaue Uhrzeit («abends») stehen in der Zeile «ganzt.».</p>`;
+  <p class="meta" style="margin-top:12px">Schultermine ohne genaue Uhrzeit stehen oben bei den ganztägigen.</p>`;
 }
 
 function day(today, ev) {
   const list = ev.filter(e => e.datum === cursor);
   const free = pd(cursor).getDay() === FREE_DAY;
   const tasks = bwl.data() ? bwl.tasks().filter(t => t.faellig === cursor && t.st !== "skip" && !bwl.expired(t, today)) : [];
-  return `${free ? '<p class="pill warn" style="margin-bottom:12px">Freier Tag · Schule, Lernen, CAPO</p>' : ""}
+  return `${free ? '<p class="pill" style="margin-bottom:12px">Freier Tag für Schule, Lernen, CAPO</p>' : ""}
     <div class="grid" style="margin:0"><div class="s7">
       ${list.length ? `<ul class="timeline">${list.map(e => `<li class="${e.cal}"><p class="when">${esc(label(e))}</p><p class="what">${esc(e.titel)}</p>${e.ort ? `<p class="meta">${esc(e.ort)}</p>` : ""}</li>`).join("")}</ul>` : '<p class="empty">Keine Termine.</p>'}
     </div><div class="s5">
-      <p class="kicker" style="margin-bottom:6px">Studium fällig an diesem Tag</p>
+      <p class="group" style="margin-top:0">Studium fällig an diesem Tag</p>
       ${tasks.length ? `<ul class="list">${tasks.map(t => `<li class="row"><div class="grow"><p class="t1">${esc(bwl.kurz(t.fach))}: ${esc(t.titel)}</p><p class="t2">${esc(bwl.ART_LABEL[t.art])}${t.st === "done" ? " · erledigt" : ""}</p></div></li>`).join("")}</ul>` : '<p class="empty">Nichts fällig.</p>'}
     </div></div>`;
 }
@@ -128,10 +134,7 @@ function mapSheet(ctx) {
 export const actions = {
   calmode: (el, ctx) => { store.set("ui.calmode", el.dataset.m); ctx.rerender(); },
   calnav: (el, ctx) => {
-    const d = Number(el.dataset.d), mode = store.get("ui.calmode", "woche");
-    if (d === 0) cursor = todayISO();
-    else if (mode === "monat") { const x = pd(cursor); cursor = iso(new Date(x.getFullYear(), x.getMonth() + d, 1)); }
-    else cursor = addISO(cursor, d * (mode === "woche" ? 7 : 1));
+    step(Number(el.dataset.d), store.get("ui.calmode", "woche"));
     ctx.rerender();
   },
   calday: (el, ctx) => { cursor = el.dataset.d; store.set("ui.calmode", "tag"); ctx.rerender(); },

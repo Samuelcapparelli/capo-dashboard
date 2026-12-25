@@ -7,10 +7,13 @@ import * as supa from "./supa.js";
 import * as cal from "./cal.js";
 import { MODULES } from "./config.js";
 import { I, initSheet, openSheet, closeSheet, toast } from "./ui.js";
-import { esc, zurichNow, todayISO, dLong, isoWeek, timeOf, ago, mins, mondayISO } from "./util.js";
+import { patch, enter, thumbs, initSwipe, reduced } from "./motion.js";
+import { esc, zurichNow, todayISO, timeOf, ago, mins, mondayISO } from "./util.js";
 import { unreadCount, timerState } from "./views/shared.js";
 import * as heute from "./views/heute.js";
 import * as studium from "./views/studium.js";
+import * as diplomarbeit from "./views/diplomarbeit.js";
+import * as content from "./views/content.js";
 import * as capo from "./views/capo.js";
 import * as kalender from "./views/kalender.js";
 import * as mails from "./views/mails.js";
@@ -20,8 +23,8 @@ const POLL_MS = 10 * 60 * 1000;
 const HOSTED = (location.protocol === "https:" && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) || new URLSearchParams(location.search).has("gate");
 const gated = () => HOSTED && !supa.signedIn();
 const SYNC_WARN_H = 24;
-const VIEWS = { heute, studium, capo, kalender, mails };
-const TABS = [["heute", "Heute"], ["studium", "Studium"], ["capo", "CAPO"], ["kalender", "Kalender"], ["mails", "Mails"]].filter(([k]) => MODULES[k] !== false);
+const VIEWS = { heute, studium, diplomarbeit, content, capo, kalender, mails };
+const TABS = [["heute", "Heute", "heute"], ["studium", "Studium", "studium"], ["diplomarbeit", "Diplomarbeit", "da"], ["content", "CAPO Content", "content"], ["capo", "CAPO Shop", "content"], ["kalender", "Kalender", "kalender"], ["mails", "Mails", "email"]].filter(([k]) => MODULES[k] !== false);
 for (const k of Object.keys(VIEWS)) if (MODULES[k] === false) delete VIEWS[k];
 const $ = id => document.getElementById(id);
 
@@ -61,58 +64,75 @@ async function loadAll() {
 }
 
 /* ---------- Kopf ---------- */
+const text = (id, t) => { const el = $(id); if (el.textContent !== t) el.textContent = t; };
 function renderHeader() {
-  const now = zurichNow(), today = todayISO();
-  $("h-greeting").textContent = `${now.h < 11 ? "Guten Morgen" : now.h < 17 ? "Guten Tag" : "Guten Abend"}${gated() ? "" : ", Samuel"}`;
-  $("h-kicker").textContent = "Persönliches Dashboard";
-  $("h-date").innerHTML = `${esc(dLong(today))} · <b>KW ${isoWeek(today)}</b>`;
+  const h = gated() ? { title: "Dashboard", sub: "" } : VIEWS[tab].hero?.(ctx) || { title: TABS.find(t => t[0] === tab)[1], sub: "" };
+  text("h-title", h.title); text("h-sub", h.sub || ""); document.body.dataset.zeit = zurichNow().h < 6 || zurichNow().h >= 18 ? "abend" : zurichNow().h < 11 ? "morgen" : "tag";
   const w = ctx.weather;
-  $("h-weather").innerHTML = w ? `${I.wx[w.icon] || I.wx.cloud}<span class="temp">${w.temp}°</span><span class="wx">Baar · ${esc(w.text)}<br>${w.min}° / ${w.max}°${w.regen != null ? ` · Regen ${w.regen} %` : ""}</span>` : '<span class="wx">Wetter Baar nicht verfügbar</span>';
+  $("h-weather").innerHTML = w ? `${I.wx[w.icon] || I.wx.cloud}<span class="temp">${w.temp}°</span><span class="wx">Baar, ${esc(w.text)}<br>${w.min}° bis ${w.max}°${w.regen != null ? `, Regen ${w.regen} %` : ""}</span>` : "";
   const sync = $("h-sync");
   if (gated()) { sync.className = "sync"; sync.textContent = ""; }
   else if (ctx.bwl.ok) {
-    const h = (Date.now() - new Date(ctx.bwl.data.syncedAt).getTime()) / 3600e3;
-    sync.className = `sync${h > SYNC_WARN_H ? " warn" : ""}`;
-    sync.textContent = `${h > SYNC_WARN_H ? "BWL-Sync veraltet · " : "Zuletzt synchronisiert "}${ago(ctx.bwl.data.syncedAt)} (${timeOf(ctx.bwl.data.syncedAt)})`;
-  } else { sync.className = "sync warn"; sync.textContent = "BWL-Sync: keine Daten"; }
-  $("h-updated").textContent = ctx.updatedAt ? `Zuletzt aktualisiert ${timeOf(ctx.updatedAt)}` : "Wird geladen …";
+    const alt = (Date.now() - new Date(ctx.bwl.data.syncedAt).getTime()) / 3600e3 > SYNC_WARN_H;
+    sync.className = `sync${alt ? " warn" : ""}`;
+    sync.textContent = `${alt ? "Sync veraltet, " : "Sync "}${ago(ctx.bwl.data.syncedAt)}`;
+  } else { sync.className = "sync warn"; sync.textContent = ctx.updatedAt ? "Sync: keine Daten" : ""; }
+  text("h-updated", ctx.updatedAt ? `Aktualisiert ${timeOf(ctx.updatedAt)}` : "Wird geladen …");
   const acc = $("btn-account");
   acc.innerHTML = supa.signedIn() ? I.userOn : I.user;
   acc.title = supa.signedIn() ? `Angemeldet: ${supa.email()}` : "Anmelden";
 }
 function renderTabs() {
   document.querySelector(".tabs").hidden = gated();
+  document.body.dataset.view = gated() ? "gate" : tab;
   const n = MODULES.mails ? unreadCount() : 0;
-  $("tabs").innerHTML = TABS.map(([k, l]) => `<button type="button" class="tab" role="tab" id="tab-${k}" aria-selected="${k === tab}" aria-controls="view" data-go="${k}">${l}${k === "mails" && n ? `<span class="badge" aria-label="${n} ungelesen">${n}</span>` : ""}</button>`).join("");
+  patch($("tabs"), TABS.map(([k, l, icon]) => `<button type="button" class="tab" role="tab" id="tab-${k}" aria-selected="${k === tab}" aria-controls="view" data-go="${k}">${I[icon]}<span>${l}</span>${k === "mails" && n ? `<span class="badge" aria-label="${n} ungelesen">${n}</span>` : ""}</button>`).join(""));
+  thumbs($("tabs").parentElement);
 }
-function renderView(animate) {
+// Aktualisieren ohne Neuzeichnen: patch() ändert nur, was anders ist. Beim Bereichswechsel kommt die Ansicht neu.
+let drawn = null, soonTimer = 0;
+function renderView(animate, dir = 0) {
+  clearTimeout(soonTimer);
   const root = $("view"), v = VIEWS[tab];
   root.setAttribute("aria-labelledby", `tab-${tab}`);
   if (gated()) {
-    root.innerHTML = `<section class="card" style="max-width:520px;margin:48px auto 0">
-      <p class="kicker">Privat</p>
-      <h2 style="font-size:32px;font-weight:300;letter-spacing:-.02em;margin:10px 0 10px">Anmelden</h2>
-      <p class="muted">Dieses Dashboard ist privat. Nach der Anmeldung erscheinen ${MODULES.capo ? "Studium, CAPO und Kalender" : "Studium und Kalender"}.</p>
-      <button type="button" class="btn primary" data-act="login" style="margin-top:22px">${I.user}Anmelden</button>
+    drawn = null;
+    root.innerHTML = `<section class="card gate">
+      <span class="brand" aria-hidden="true"></span>
+      <h2>Anmelden</h2>
+      <p class="muted">Dieses Dashboard ist privat. Nach der Anmeldung erscheinen Studium, Diplomarbeit, Content-Plan und Kalender.</p>
+      <button type="button" class="btn primary" data-act="login">${I.user}Anmelden</button>
     </section>`;
     return;
   }
+  const ready = ctx.bwl.ok || ctx.updatedAt; // vor dem ersten Laden keine Fehlermeldung zeigen
   try {
-    root.innerHTML = v.render(ctx);
+    const html = ready ? v.render(ctx) : '<div class="grid" aria-busy="true"><div class="card skeleton s7"></div><div class="card skeleton s5"></div><div class="card skeleton s4"></div><div class="card skeleton s4"></div><div class="card skeleton s4"></div></div>';
+    if (drawn === tab) patch(root, html); else { root.innerHTML = html; animate ||= ready; }
+    if (ready) drawn = tab;
     v.mount?.(root, ctx);
   } catch (e) {
-    console.error(e);
+    console.error(e); drawn = null;
     root.innerHTML = `<div class="card"><p class="t1">Diese Ansicht konnte nicht gezeichnet werden.</p><p class="meta">${esc(e.message)}</p></div>`;
   }
-  if (animate) { root.classList.remove("enter"); void root.offsetWidth; root.classList.add("enter"); }
-  tickTimer();
+  thumbs(root); tickTimer();
+  if (animate) enter(root, dir);
 }
+// Nach dem Abhaken: Der Haken füllt sich zuerst, dann rückt die Liste nach
+const renderSoon = () => { clearTimeout(soonTimer); soonTimer = setTimeout(() => renderView(false), reduced() ? 0 : 420); };
+function check(el, done) { el.setAttribute("aria-checked", done); el.closest("li")?.classList.toggle("done", done); renderSoon(); }
+
+const scrolls = {}; // jeder Bereich merkt sich seine Position, wie in iPad-Apps
 function go(next) {
   if (!VIEWS[next]) return;
+  if (next === tab) return scrollTo({ top: 0, behavior: reduced() ? "instant" : "smooth" });
+  const order = TABS.map(t => t[0]), dir = Math.sign(order.indexOf(next) - order.indexOf(tab));
+  scrolls[tab] = scrollY;
   tab = next; store.set("ui.tab", tab);
-  renderTabs(); renderView(true);
-  const tabsTop = document.querySelector(".tabs").offsetTop;
-  if (window.scrollY > tabsTop) window.scrollTo({ top: tabsTop, behavior: "instant" });
+  drawn = null;
+  renderTabs(); renderHeader(); renderView(true, dir);
+  scrollTo({ top: scrolls[next] || 0, behavior: "instant" });
+  if (!reduced()) $("top").querySelector(".masthead-text").animate([{ opacity: 0, transform: `translate3d(${dir * 18}px, 0, 0)` }, { opacity: 1, transform: "none" }], { duration: 380, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
 }
 
 /* ---------- Timer-Anzeige ---------- */
@@ -126,7 +146,7 @@ function tickTimer() {
 /* ---------- Sheets ---------- */
 function sheetTodo(datum) {
   const seg = (name, opts, val) => `<div class="seg" role="radiogroup">${Object.entries(opts).map(([k, l]) => `<button type="button" data-seg="${name}" data-v="${k}" aria-pressed="${k === val}">${l}</button>`).join("")}</div><input type="hidden" name="${name}" value="${val}">`;
-  const kat = tab === "studium" ? "studium" : tab === "capo" ? "capo" : "privat";
+  const kat = tab === "studium" || tab === "diplomarbeit" ? "studium" : tab === "capo" || tab === "content" ? "capo" : "privat";
   const kals = cal.writable(ctx);
   const pick = kals.find(k => cal.catOf(k) === kat) || kals[0];
   // Zurückschreiben in iCloud: als Termin (ganztägig oder mit Uhrzeit), nicht in Apple Erinnerungen
@@ -148,15 +168,15 @@ function sheetTopPick() {
   const items = [...todos.todayItems(today).filter(i => !i.done), ...todos.all().filter(t => !t.done && t.faellig && t.faellig > today).map(t => ({ ref: `todo:${t.id}`, titel: t.titel, kat: t.kat }))];
   const seen = new Set(), list = items.filter(i => !seen.has(i.ref) && seen.add(i.ref));
   openSheet("Die 3 wichtigsten Dinge", `<p class="small muted" style="margin-bottom:12px">Bis zu drei wählen. Unerledigtes wandert in den nächsten Tag.</p>
-    <div class="pick">${list.map(i => `<button type="button" data-act="pick-top" data-ref="${esc(i.ref)}" aria-pressed="${todos.isTop(i.ref)}"><span class="star" aria-hidden="true" style="margin:0;color:${todos.isTop(i.ref) ? "var(--accent)" : "var(--faint)"}">${I.star}</span><span class="grow"><span class="small muted">${esc(todos.KAT[i.kat])}</span><br>${esc(i.titel)}</span></button>`).join("") || '<p class="empty">Keine offenen Aufgaben.</p>'}</div>
+    <div class="pick">${list.map(i => `<button type="button" data-act="pick-top" data-ref="${esc(i.ref)}" aria-pressed="${todos.isTop(i.ref)}"><span class="star" aria-hidden="true" style="margin:0;color:${todos.isTop(i.ref) ? "var(--accent)" : "var(--faint)"}">${I.star}</span><span class="grow"><span class="small muted">${esc(todos.label(i))}</span><br>${esc(i.titel)}</span></button>`).join("") || '<p class="empty">Keine offenen Aufgaben.</p>'}</div>
     <form class="toolbar" data-form="top-new" style="margin-top:14px"><input class="input" name="titel" placeholder="Oder neu eingeben …" autocomplete="off" enterkeyhint="done" style="flex:1"><button class="btn primary" type="submit">${I.plus}Hinzufügen</button></form>`);
 }
 function sheetTimer() {
   openSheet("Lernzeit starten", `<p class="small muted" style="margin-bottom:12px">Für welches Fach?</p><div class="pick">${bwl.faecher().map(f => `<button type="button" data-act="timer-start" data-fach="${esc(f.id)}"><span class="grow">${esc(f.name)}</span><span class="meta">${esc(f.kurz)}</span></button>`).join("")}</div>`);
 }
-function sheetManual() {
+function sheetManual(fach) {
   openSheet("Lernzeit nachtragen", `<form class="form" data-form="lz-add">
-    <label class="field"><span>Fach</span><select class="input" name="fach">${bwl.faecher().map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("")}</select></label>
+    <label class="field"><span>Fach</span><select class="input" name="fach">${bwl.faecher().map(f => `<option value="${esc(f.id)}"${f.id === fach ? " selected" : ""}>${esc(f.name)}</option>`).join("")}</select></label>
     <label class="field"><span>Minuten</span><input class="input" name="minuten" type="number" inputmode="numeric" min="1" max="600" required value="30"></label>
     <label class="field"><span>Datum</span><input class="input" name="datum" type="date" value="${todayISO()}"></label>
     <label class="field"><span>Notiz (optional)</span><input class="input" name="notiz" autocomplete="off"></label>
@@ -184,7 +204,7 @@ function sheetAccount() {
 const ACTIONS = {
   toggle: el => {
     const was = todos.resolve(el.dataset.ref)?.done;
-    todos.toggleRef(el.dataset.ref); renderView(false);
+    todos.toggleRef(el.dataset.ref); check(el, !was);
     if (!was) toast("Erledigt", () => { todos.toggleRef(el.dataset.ref); renderView(false); });
   },
   star: el => { if (!todos.toggleTop(el.dataset.ref)) toast("Top 3 sind schon voll"); renderView(false); },
@@ -199,7 +219,9 @@ const ACTIONS = {
   "todo-del": el => { const undo = todos.remove(el.dataset.id); renderView(false); toast("Aufgabe gelöscht", () => { undo(); renderView(false); }); },
   "bwl-toggle": el => {
     const t = bwl.tasks().find(x => x.id === el.dataset.id); if (!t) return;
-    bwl.setStatus(t.id, t.st === "done" ? "offen" : "done"); renderView(false);
+    const done = t.st !== "done";
+    bwl.setStatus(t.id, done ? "done" : "offen"); check(el, done);
+    if (done) toast("Erledigt", () => { bwl.setStatus(t.id, "offen"); renderView(false); });
   },
   "bwl-skip": el => { bwl.setStatus(el.dataset.id, "skip"); renderView(false); toast("Ausgelassen", () => { bwl.setStatus(el.dataset.id, "offen"); renderView(false); }); },
   disclose: el => {
@@ -216,7 +238,7 @@ const ACTIONS = {
     store.set("timer", null); renderView(false);
     toast(`${mins(m)} für ${bwl.kurz(t.fach)} erfasst`);
   },
-  "lz-manual": () => sheetManual(),
+  "lz-manual": el => sheetManual(el.dataset.fach),
   "lz-del": el => { bwl.removeLernzeit(el.dataset.id); renderView(false); },
   retry: () => loadAll(),
   login: () => sheetAccount(),
@@ -268,6 +290,7 @@ document.addEventListener("click", e => {
     const form = segBtn.closest("form");
     form.querySelectorAll(`[data-seg="${segBtn.dataset.seg}"]`).forEach(b => b.setAttribute("aria-pressed", b === segBtn));
     form.elements[segBtn.dataset.seg].value = segBtn.dataset.v;
+    thumbs(form);
     return;
   }
   const goEl = e.target.closest("[data-go]");
@@ -275,8 +298,10 @@ document.addEventListener("click", e => {
   const el = e.target.closest("[data-act]");
   if (!el) return;
   const fn = ACTIONS[el.dataset.act] || VIEWS[tab].actions?.[el.dataset.act];
-  if (fn) fn(el, ctx);
+  if (fn) { fn(el, ctx); if (el.closest(".sheet")) thumbs($("sheet")); }
 });
+initSwipe((el, dir) => VIEWS[tab].swipe?.(dir, ctx));
+addEventListener("resize", () => thumbs());
 document.addEventListener("submit", e => {
   const form = e.target.closest("form[data-form]");
   if (!form) return;
@@ -290,12 +315,16 @@ document.addEventListener("submit", e => {
 function applyTheme() {
   const t = store.get("theme", "auto");
   if (t === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = (t === "auto" ? /dark/.test(m.media) : t === "dark") ? "#000000" : "#f2f2f7";
   $("btn-theme").innerHTML = t === "dark" ? I.moon : t === "light" ? I.sun : I.auto;
   $("btn-theme").title = `Darstellung: ${t === "auto" ? "wie System" : t === "dark" ? "dunkel" : "hell"}`;
 }
 $("btn-theme").addEventListener("click", () => {
   const order = ["auto", "light", "dark"], cur = store.get("theme", "auto");
-  store.set("theme", order[(order.indexOf(cur) + 1) % 3]); applyTheme();
+  store.set("theme", order[(order.indexOf(cur) + 1) % 3]);
+  // Weicher Übergang statt hartem Umschalten
+  if (document.startViewTransition && !reduced()) document.startViewTransition(applyTheme); else applyTheme();
+  toast({ auto: "Darstellung wie System", light: "Heller Modus", dark: "Dunkler Modus" }[store.get("theme", "auto")]);
 });
 $("btn-account").addEventListener("click", sheetAccount);
 $("btn-refresh").innerHTML = I.refresh;
@@ -323,12 +352,14 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || new URLSe
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 
-// Tab-Leiste bekommt ihren Hintergrund, sobald der Kopf weggescrollt ist
-if ("IntersectionObserver" in window) {
-  new IntersectionObserver(([e]) => document.querySelector(".tabs").classList.toggle("stuck", !e.isIntersecting)).observe($("top"));
-} else document.querySelector(".tabs").classList.add("stuck");
+// Obere Leiste: weicher Rand erst, wenn Inhalt darunter durchläuft
+const edge = () => $("topbar").classList.toggle("stuck", scrollY > 6);
+addEventListener("scroll", edge, { passive: true }); edge();
 
 initSheet();
 applyTheme();
 renderTabs();
+renderHeader();
+renderView(false);
+document.fonts?.ready.then(() => thumbs()); // nach dem Laden der Schrift stimmen die Breiten
 loadAll();

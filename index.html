@@ -2,15 +2,15 @@
 <html lang="de-CH">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <!-- Nur eigene Dateien, Supabase und das Wetter dürfen geladen werden; keine Inline-Skripte -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://kfjbbsmyfmbidvwjhlfa.supabase.co https://api.open-meteo.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
   <title>CAPO Dashboard</title>
-  <meta name="description" content="Persönliches Dashboard von Samuel: Heute, Studium, CAPO, Kalender und wichtige Mails.">
+  <meta name="description" content="Persönliches Dashboard: Heute, Studium, Diplomarbeit, CAPO Content und Kalender.">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f3f3">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0a0a">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f7">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Dashboard">
@@ -18,46 +18,40 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icons/favicon.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="preload" href="assets/fonts/Switzer-Light.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="assets/fonts/Switzer-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/app.css">
   <script src="js/theme-init.js"></script>
 </head>
 <body>
-  <div class="banner" aria-hidden="true"><div class="banner-logo"></div></div>
-  <header class="masthead" id="top">
-    <div class="masthead-inner">
-      <div class="greeting">
-        <p class="kicker" id="h-kicker"></p>
-        <h1 id="h-greeting">Guten Tag, Samuel</h1>
-        <p class="dateline" id="h-date"></p>
-      </div>
-      <div class="status">
-        <div class="weather" id="h-weather" aria-live="polite"></div>
-        <div class="status-row">
-          <span class="sync" id="h-sync"></span>
-        </div>
-        <div class="status-row">
-          <span class="updated" id="h-updated">Wird geladen …</span>
-          <button type="button" class="icon-btn" id="btn-refresh" aria-label="Jetzt aktualisieren" title="Aktualisieren"></button>
-          <button type="button" class="icon-btn" id="btn-theme" aria-label="Hell- oder Dunkelmodus wählen" title="Darstellung"></button>
-          <button type="button" class="icon-btn" id="btn-account" aria-label="Konto" title="Konto"></button>
-        </div>
-      </div>
+  <div class="wash" aria-hidden="true"></div>
+  <header class="topbar" id="topbar" data-bg>
+    <div class="brand" role="img" aria-label="CAPO"></div>
+    <nav class="tabs" aria-label="Bereiche"><div class="tabs-inner" role="tablist" id="tabs"></div></nav>
+    <div class="tools">
+      <button type="button" class="icon-btn" id="btn-refresh" aria-label="Jetzt aktualisieren" title="Aktualisieren"></button>
+      <button type="button" class="icon-btn" id="btn-theme" aria-label="Hell- oder Dunkelmodus wählen" title="Darstellung"></button>
+      <button type="button" class="icon-btn" id="btn-account" aria-label="Konto" title="Konto"></button>
     </div>
   </header>
 
-  <nav class="tabs" aria-label="Module">
-    <div class="tabs-inner" role="tablist" id="tabs"></div>
-  </nav>
+  <div class="masthead" id="top" data-bg>
+    <div class="masthead-text">
+      <h1 id="h-title">Dashboard</h1>
+      <p class="subline" id="h-sub"></p>
+    </div>
+    <div class="masthead-side">
+      <div class="weather" id="h-weather" aria-live="polite"></div>
+      <p class="status"><span class="sync" id="h-sync"></span><span class="updated" id="h-updated">Wird geladen …</span></p>
+    </div>
+  </div>
 
-  <main id="view" class="view" tabindex="-1"></main>
+  <main id="view" class="view" tabindex="-1" data-bg></main>
 
   <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
-  <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+  <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1" hidden>
     <div class="sheet-head">
+      <span class="grabber" aria-hidden="true"></span>
       <h2 id="sheet-title"></h2>
-      <button type="button" class="icon-btn" data-close aria-label="Schliessen"></button>
+      <button type="button" class="round-btn quiet" data-close aria-label="Schliessen"></button>
     </div>
     <div class="sheet-body" id="sheet-body"></div>
   </section>

@@ -73,6 +73,7 @@ export const toMin = t => { const [h, m] = t.split(":").map(Number); return h * 
 
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const uid = (p = "id") => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+export const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // Deterministischer Zufall für Demodaten (gleiche Werte bei jedem Laden)
